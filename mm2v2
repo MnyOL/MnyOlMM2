@@ -1,0 +1,544 @@
+local CoreGui = game:GetService("CoreGui")
+if CoreGui:FindFirstChild("MnyOL_OrangeHub") then
+    CoreGui.MnyOL_OrangeHub:Destroy()
+end
+
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+local screenGui = Instance.new("ScreenGui", CoreGui)
+screenGui.Name = "MnyOL_OrangeHub"
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+-- Master Premium Style Guide (Screenshot 2026-06-29 200607.png Continuity)
+local COLOR_MAIN_BG    = Color3.fromRGB(5, 5, 5)
+local COLOR_NEON_ORANGE = Color3.fromRGB(255, 95, 0)
+local COLOR_GLOW_ORANGE = Color3.fromRGB(255, 135, 15)
+local COLOR_DIM_ORANGE  = Color3.fromRGB(70, 25, 0)
+local COLOR_TEXT_DARK   = Color3.fromRGB(0, 0, 0)
+local COLOR_TEXT_LIGHT  = Color3.fromRGB(252, 252, 252)
+
+-- Global Runtime States
+local menuVisible    = true
+local panelCollapsed = false
+local toggleKey      = Enum.KeyCode.RightShift
+local bindingMode    = false
+local espActive      = false
+local nameEspActive  = false
+local grabGunActive  = false
+
+local activeHighlights   = {}
+local activeNameTags     = {}
+local playerTrackedHooks = {}
+
+-- Main Window Assembly Frame
+local mainFrame = Instance.new("Frame", screenGui)
+mainFrame.Size = UDim2.new(0, 365, 0, 385)
+mainFrame.Position = UDim2.new(1, -395, 0, 65)
+mainFrame.BackgroundColor3 = COLOR_MAIN_BG
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = true
+mainFrame.ZIndex = 1
+
+local frameStroke = Instance.new("UIStroke", mainFrame)
+frameStroke.Color = COLOR_NEON_ORANGE
+frameStroke.Thickness = 2
+
+-- Vertical Left Accent Border Accent Strip
+local leftBorderStrip = Instance.new("Frame", mainFrame)
+leftBorderStrip.Size = UDim2.new(0, 12, 1, 0)
+leftBorderStrip.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+leftBorderStrip.BorderSizePixel = 0
+leftBorderStrip.ZIndex = 3
+
+local leftGradient = Instance.new("UIGradient", leftBorderStrip)
+leftGradient.Color = ColorSequence.new(COLOR_NEON_ORANGE, COLOR_DIM_ORANGE)
+leftGradient.Rotation = 90
+
+-- Top Control Header Bar
+local topHeader = Instance.new("Frame", mainFrame)
+topHeader.Size = UDim2.new(1, -12, 0, 40)
+topHeader.Position = UDim2.new(0, 12, 0, 0)
+topHeader.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+topHeader.BorderSizePixel = 0
+topHeader.ZIndex = 3
+
+local topGradient = Instance.new("UIGradient", topHeader)
+topGradient.Color = ColorSequence.new(COLOR_GLOW_ORANGE, COLOR_NEON_ORANGE)
+
+local title = Instance.new("TextLabel", topHeader)
+title.BackgroundTransparency = 1
+title.Size = UDim2.new(1, -50, 1, 0)
+title.Position = UDim2.new(0, 12, 0, 0)
+title.Text = "MM2 MnyOL — Absolute Premium"
+title.TextColor3 = COLOR_TEXT_DARK
+title.Font = Enum.Font.GothamBold
+title.TextSize = 14
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.ZIndex = 4
+
+-- Premium Minimize Toggle (The Left Corner Icon Feature)
+local minBtn = Instance.new("TextButton", topHeader)
+minBtn.Size = UDim2.new(0, 40, 0, 40)
+minBtn.Position = UDim2.new(1, -40, 0, 0)
+minBtn.BackgroundTransparency = 1
+minBtn.Text = "V"
+minBtn.TextColor3 = COLOR_TEXT_DARK
+minBtn.Font = Enum.Font.GothamBold
+minBtn.TextSize = 14
+minBtn.ZIndex = 4
+
+minBtn.MouseButton1Click:Connect(function()
+    panelCollapsed = not panelCollapsed
+    local targetHeight = panelCollapsed and 40 or 385
+    minBtn.Text = panelCollapsed and ">" or "V"
+    TweenService:Create(mainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = UDim2.new(0, 365, 0, targetHeight)}):Play()
+end)
+
+-- Background Particle Engine Room
+local particleContainer = Instance.new("Frame", mainFrame)
+particleContainer.Size = UDim2.new(1, -12, 1, -40)
+particleContainer.Position = UDim2.new(0, 12, 0, 40)
+particleContainer.BackgroundTransparency = 1
+particleContainer.ZIndex = 1
+
+local particles = {}
+for i = 1, 20 do
+    local p = Instance.new("Frame", particleContainer)
+    p.BackgroundColor3 = COLOR_NEON_ORANGE
+    p.BorderSizePixel = 0
+    local sizeY = math.random(8, 24)
+    p.Size = UDim2.new(0, 1, 0, sizeY)
+    p.Position = UDim2.new(math.random(), 0, math.random(), 0)
+    p.BackgroundTransparency = math.random(75, 95) / 100
+    
+    table.insert(particles, {
+        Frame = p,
+        Speed = math.random(40, 110) / 100
+    })
+end
+
+RunService.RenderStepped:Connect(function(dt)
+    for _, pData in ipairs(particles) do
+        local frame = pData.Frame
+        local currentY = frame.Position.Y.Scale
+        local newY = currentY - (pData.Speed * dt)
+        if newY < -0.05 then
+            frame.Position = UDim2.new(math.random(), 0, 1.05, 0)
+        else
+            frame.Position = UDim2.new(frame.Position.X.Scale, 0, newY, 0)
+        end
+    end
+end)
+
+-- Dragging Engine Architecture
+local dragging, dragStart, startPos
+topHeader.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = mainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+-- Layout & Navigation Containers
+local tabBar = Instance.new("Frame", mainFrame)
+tabBar.Size = UDim2.new(1, -32, 0, 32)
+tabBar.Position = UDim2.new(0, 24, 0, 52)
+tabBar.BackgroundTransparency = 1
+tabBar.ZIndex = 3
+
+local tabLayout = Instance.new("UIListLayout", tabBar)
+tabLayout.FillDirection = Enum.FillDirection.Horizontal
+tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+tabLayout.Padding = UDim.new(0, 4)
+
+local contentFrame = Instance.new("Frame", mainFrame)
+contentFrame.Size = UDim2.new(1, -32, 1, -110)
+contentFrame.Position = UDim2.new(0, 24, 0, 95)
+contentFrame.BackgroundTransparency = 1
+contentFrame.ZIndex = 3
+
+local tabs = {}
+local function createMenuTab(name, order)
+    local page = Instance.new("Frame", contentFrame)
+    page.Size = UDim2.new(1, 0, 1, 0)
+    page.BackgroundTransparency = 1
+    page.Visible = false
+    tabs[name] = page
+
+    local btn = Instance.new("TextButton", tabBar)
+    btn.Size = UDim2.new(0, 76, 1, 0)
+    btn.BackgroundTransparency = 1
+    btn.Text = name
+    btn.TextColor3 = Color3.fromRGB(115, 115, 115)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 12
+    btn.LayoutOrder = order
+    btn.ZIndex = 4
+
+    local underline = Instance.new("Frame", btn)
+    underline.Size = UDim2.new(1, 0, 0, 2)
+    underline.Position = UDim2.new(0, 0, 1, -2)
+    underline.BackgroundColor3 = COLOR_NEON_ORANGE
+    underline.BorderSizePixel = 0
+    underline.Visible = false
+    underline.ZIndex = 4
+
+    btn.MouseEnter:Connect(function()
+        if not page.Visible then TweenService:Create(btn, TweenInfo.new(0.2), {TextColor3 = Color3.fromRGB(210, 210, 210)}):Play() end
+    end)
+    btn.MouseLeave:Connect(function()
+        if not page.Visible then TweenService:Create(btn, TweenInfo.new(0.2), {TextColor3 = Color3.fromRGB(115, 115, 115)}):Play() end
+    end)
+
+    btn.MouseButton1Click:Connect(function()
+        for _, t in pairs(tabs) do t.Visible = false end
+        page.Visible = true
+        for _, child in pairs(tabBar:GetChildren()) do
+            if child:IsA("TextButton") then 
+                child.TextColor3 = Color3.fromRGB(115, 115, 115)
+                child:GetChildren()[1].Visible = false
+            end
+        end
+        btn.TextColor3 = COLOR_NEON_ORANGE
+        underline.Visible = true
+    end)
+
+    return page, btn, underline
+end
+
+local visualTab, vBtn, vLine = createMenuTab("Visuals", 1)
+local infoTab = createMenuTab("Game Info", 2)
+local serverTab, sBtn, sLine = createMenuTab("Server", 3)
+local settingsTab = createMenuTab("Settings", 4)
+
+-- Structural Element Row Builder Engine
+local function createInterfaceRow(parentFrame, labelText, yOffset, functionalButton)
+    local row = Instance.new("Frame", parentFrame)
+    row.Size = UDim2.new(1, 0, 0, 45)
+    row.Position = UDim2.new(0, 0, 0, yOffset)
+    row.BackgroundTransparency = 1
+    row.ZIndex = 4
+
+    local label = Instance.new("TextLabel", row)
+    label.Size = UDim2.new(0.7, 0, 0, 32)
+    label.BackgroundTransparency = 1
+    label.Text = labelText
+    label.TextColor3 = COLOR_TEXT_LIGHT
+    label.Font = Enum.Font.GothamMedium
+    label.TextSize = 13
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.ZIndex = 5
+
+    local lineSeparator = Instance.new("Frame", row)
+    lineSeparator.Size = UDim2.new(1, 0, 0, 1)
+    lineSeparator.Position = UDim2.new(0, 0, 0, 35)
+    lineSeparator.BackgroundColor3 = COLOR_DIM_ORANGE
+    lineSeparator.BorderSizePixel = 0
+    lineSeparator.ZIndex = 5
+
+    if functionalButton then
+        local actionBtn = Instance.new("TextButton", row)
+        actionBtn.Size = UDim2.new(0, 75, 0, 24)
+        actionBtn.Position = UDim2.new(1, -75, 0, 4)
+        actionBtn.BackgroundColor3 = Color3.fromRGB(12, 8, 8)
+        actionBtn.Text = "OFF"
+        actionBtn.TextColor3 = Color3.fromRGB(240, 50, 50)
+        actionBtn.Font = Enum.Font.GothamBold
+        actionBtn.TextSize = 11
+        actionBtn.ZIndex = 5
+
+        local btnCorner = Instance.new("UICorner", actionBtn)
+        btnCorner.CornerRadius = UDim.new(0, 4)
+
+        local stroke = Instance.new("UIStroke", actionBtn)
+        stroke.Color = Color3.fromRGB(240, 50, 50)
+        stroke.Thickness = 1.2
+
+        actionBtn.MouseEnter:Connect(function()
+            TweenService:Create(actionBtn, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(0, 78, 0, 26), Position = UDim2.new(1, -76, 0, 3)}):Play()
+        end)
+        actionBtn.MouseLeave:Connect(function()
+            TweenService:Create(actionBtn, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(0, 75, 0, 24), Position = UDim2.new(1, -75, 0, 4)}):Play()
+        end)
+
+        return actionBtn, stroke, label
+    end
+    return label
+end
+
+-- --- UI ROW DEPLOYMENT MATRIX ---
+local espBtn, espStroke = createInterfaceRow(visualTab, "Chamber Highlight ESP", 0, true)
+local nameEspBtn, nameEspStroke = createInterfaceRow(visualTab, "Overhead Identity ESP", 45, true)
+
+local murderTextLabel = createInterfaceRow(infoTab, "Murder: Scanning...", 0, false)
+local sheriffTextLabel = createInterfaceRow(infoTab, "Sheriff: Scanning...", 45, false)
+
+local runningServerBuild = tostring(game.PlaceVersion)
+if runningServerBuild == "0" then runningServerBuild = "1.0.0 (Dev Environment)" end
+local buildLabel = createInterfaceRow(infoTab, "Server Version: v" .. runningServerBuild, 90, false)
+
+local grabBtn, grabStroke = createInterfaceRow(serverTab, "Grab Gun On Sheriff Death", 0, true)
+
+local pipelineStatusLabel = createInterfaceRow(settingsTab, "System Framework: Ultra-Isolated", 0, false)
+local bindBtn, bindStroke = createInterfaceRow(settingsTab, "Toggle Keybind:", 45, true)
+bindBtn.Text = toggleKey.Name
+bindBtn.TextColor3 = COLOR_NEON_ORANGE
+bindStroke.Color = COLOR_NEON_ORANGE
+
+-- High-Performance Protected Role Scan Logic
+local function checkPlayerMM2Role(player)
+    if not player then return "Innocent" end
+    local character = player.Character
+    local backpack = player:FindFirstChild("Backpack")
+    
+    local function evaluateContainer(folder)
+        if not folder then return nil end
+        for _, tool in ipairs(folder:GetChildren()) do
+            if tool:IsA("Tool") then
+                local normalName = string.lower(tool.Name)
+                if string.find(normalName, "knife") then return "Murderer" end
+                if string.find(normalName, "gun") or string.find(normalName, "revolver") then return "Sheriff" end
+            end
+        end
+        return nil
+    end
+    return evaluateContainer(character) or evaluateContainer(backpack) or "Innocent"
+end
+
+-- --- HIGH-PRECISION DEEP HIERARCHY WEAPON PICKUP ENGINE ---
+local function inspectAndGrabWeapon(object)
+    if not grabGunActive then return end
+    if not LocalPlayer.Character or not LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then return end
+
+    local targetPart = nil
+    
+    -- Robust recognition matching criteria across variable framework implementations
+    if object.Name == "GunDrop" then
+        targetPart = object:FindFirstChild("Handle") or object:FindFirstChildOfClass("Part") or object
+    elseif object:IsA("Tool") and (object.Name == "Gun" or object.Name == "Revolver") and object.Parent == workspace then
+        targetPart = object:FindFirstChild("Handle") or object:FindFirstChildOfClass("Part") or object
+    elseif object.Name == "Handle" and object.Parent and (object.Parent.Name == "GunDrop" or object.Parent:IsA("Tool")) then
+        targetPart = object
+    end
+
+    if targetPart and targetPart:IsA("BasePart") then
+        local hrp = LocalPlayer.Character.HumanoidRootPart
+        
+        if firetouchinterest then
+            -- Native Exploit Spoofing Matrix
+            firetouchinterest(hrp, targetPart, 0)
+            task.wait(0.02)
+            firetouchinterest(hrp, targetPart, 1)
+        else
+            -- Stable physical location holding callback translation loop
+            local dynamicBackup = hrp.CFrame
+            for i = 1, 5 do
+                if not targetPart or not targetPart.Parent then break end
+                hrp.CFrame = targetPart.CFrame
+                task.wait(0.02)
+            end
+            hrp.CFrame = dynamicBackup
+        end
+    end
+end
+
+-- Monitor deep game trees to avoid folder nest omissions
+workspace.DescendantAdded:Connect(function(descendant)
+    task.wait(0.01) -- Brief initialization frame offset protection
+    inspectAndGrabWeapon(descendant)
+end)
+
+-- Premium ESP Vector Graphics Deployment Engine
+local function forceRenderGraphics(player)
+    if player == LocalPlayer then return end
+    local character = player.Character
+    if not character then return end
+    
+    local calculatedRole = checkPlayerMM2Role(player)
+    local identityColor = Color3.fromRGB(0, 255, 145)
+    if calculatedRole == "Murderer" then
+        identityColor = Color3.fromRGB(255, 35, 35)
+    elseif calculatedRole == "Sheriff" then
+        identityColor = Color3.fromRGB(35, 145, 255)
+    end
+
+    if espActive then
+        local highlight = character:FindFirstChild("MnyOL_ESP") or Instance.new("Highlight")
+        highlight.Name = "MnyOL_ESP"
+        highlight.FillTransparency = 0.65
+        highlight.OutlineTransparency = 0.1
+        highlight.FillColor = identityColor
+        highlight.OutlineColor = identityColor
+        highlight.Parent = character
+        activeHighlights[player] = highlight
+    else
+        if character:FindFirstChild("MnyOL_ESP") then character.MnyOL_ESP:Destroy() end
+        activeHighlights[player] = nil
+    end
+
+    local head = character:FindFirstChild("Head")
+    if head and nameEspActive then
+        local billboard = head:FindFirstChild("MnyOL_NameESP") or Instance.new("BillboardGui")
+        billboard.Name = "MnyOL_NameESP"
+        billboard.AlwaysOnTop = true
+        billboard.Size = UDim2.new(0, 160, 0, 35)
+        billboard.StudsOffset = Vector3.new(0, 3.2, 0)
+        billboard.Parent = head
+        
+        local text = billboard:FindFirstChild("TextLabel") or Instance.new("TextLabel")
+        text.Size = UDim2.new(1, 0, 1, 0)
+        text.BackgroundTransparency = 1
+        text.Font = Enum.Font.GothamBold
+        text.TextSize = 11
+        text.TextColor3 = identityColor
+        text.TextStrokeTransparency = 0.15
+        text.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+        text.Text = player.DisplayName .. "\n[" .. calculatedRole .. "]"
+        text.Parent = billboard
+        
+        activeNameTags[player] = billboard
+    else
+        if head and head:FindFirstChild("MnyOL_NameESP") then head.MnyOL_NameESP:Destroy() end
+        activeNameTags[player] = nil
+    end
+end
+
+-- Central Sync Execution Pipeline
+local function runCentralSynchronization()
+    local liveMurderer = "None"
+    local liveSheriff = "None"
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        local assignedRole = checkPlayerMM2Role(p)
+        if assignedRole == "Murderer" then liveMurderer = p.DisplayName or p.Name end
+        if assignedRole == "Sheriff" then liveSheriff = p.DisplayName or p.Name end
+        forceRenderGraphics(p)
+    end
+
+    murderTextLabel.Text = "Murder: " .. liveMurderer
+    sheriffTextLabel.Text = "Sheriff: " .. liveSheriff
+end
+
+-- Zero-Lag Memory Guard Event Hooks Mapping
+local function registerTrackingSignals(player)
+    if playerTrackedHooks[player] then return end
+    playerTrackedHooks[player] = {}
+
+    local function attachCharacterTriggers(char)
+        if not char then return end
+        local cConn = char.ChildAdded:Connect(function() task.wait(0.02) runCentralSynchronization() end)
+        table.insert(playerTrackedHooks[player], cConn)
+    end
+
+    local function attachBackpackTriggers(bp)
+        if not bp then return end
+        local bConn = bp.ChildAdded:Connect(function() task.wait(0.02) runCentralSynchronization() end)
+        table.insert(playerTrackedHooks[player], bConn)
+    end
+
+    local charAddedHook = player.CharacterAdded:Connect(function(char)
+        attachCharacterTriggers(char)
+        task.wait(0.4)
+        runCentralSynchronization()
+    end)
+    table.insert(playerTrackedHooks[player], charAddedHook)
+
+    local backpackAddedHook = player.ChildAdded:Connect(function(child)
+        if child:IsA("Backpack") then attachBackpackTriggers(child) end
+    end)
+    table.insert(playerTrackedHooks[player], backpackAddedHook)
+
+    attachCharacterTriggers(player.Character)
+    attachBackpackTriggers(player:FindFirstChild("Backpack"))
+end
+
+local function scrubTrackingSignals(player)
+    if playerTrackedHooks[player] then
+        for _, connection in ipairs(playerTrackedHooks[player]) do connection:Disconnect() end
+        playerTrackedHooks[player] = nil
+    end
+    if activeHighlights[player] then activeHighlights[player]:Destroy() activeHighlights[player] = nil end
+    if activeNameTags[player] then activeNameTags[player]:Destroy() activeNameTags[player] = nil end
+end
+
+-- UI Component Functional Connection Points
+espBtn.MouseButton1Click:Connect(function()
+    espActive = not espActive
+    espBtn.Text = espActive and "ON" or "OFF"
+    local stateColor = espActive and Color3.fromRGB(40, 230, 110) or Color3.fromRGB(240, 50, 50)
+    TweenService:Create(espBtn, TweenInfo.new(0.2), {TextColor3 = stateColor}):Play()
+    TweenService:Create(espStroke, TweenInfo.new(0.2), {Color = stateColor}):Play()
+    runCentralSynchronization()
+end)
+
+nameEspBtn.MouseButton1Click:Connect(function()
+    nameEspActive = not nameEspActive
+    nameEspBtn.Text = nameEspActive and "ON" or "OFF"
+    local stateColor = nameEspActive and Color3.fromRGB(40, 230, 110) or Color3.fromRGB(240, 50, 50)
+    TweenService:Create(nameEspBtn, TweenInfo.new(0.2), {TextColor3 = stateColor}):Play()
+    TweenService:Create(nameEspStroke, TweenInfo.new(0.2), {Color = stateColor}):Play()
+    runCentralSynchronization()
+end)
+
+grabBtn.MouseButton1Click:Connect(function()
+    grabGunActive = not grabGunActive
+    grabBtn.Text = grabGunActive and "ON" or "OFF"
+    local stateColor = grabGunActive and Color3.fromRGB(40, 230, 110) or Color3.fromRGB(240, 50, 50)
+    TweenService:Create(grabBtn, TweenInfo.new(0.2), {TextColor3 = stateColor}):Play()
+    TweenService:Create(grabStroke, TweenInfo.new(0.2), {Color = stateColor}):Play()
+    if grabGunActive then
+        for _, object in ipairs(workspace:GetDescendants()) do inspectAndGrabWeapon(object) end
+    end
+end)
+
+bindBtn.MouseButton1Click:Connect(function()
+    bindingMode = true
+    bindBtn.Text = "Listening..."
+    bindBtn.TextColor3 = COLOR_DIM_ORANGE
+    bindStroke.Color = COLOR_DIM_ORANGE
+end)
+
+-- Initial Signal Coupling Runs
+Players.PlayerAdded:Connect(registerTrackingSignals)
+Players.PlayerRemoving:Connect(scrubTrackingSignals)
+
+for _, p in ipairs(Players:GetPlayers()) do registerTrackingSignals(p) end
+runCentralSynchronization()
+
+-- Input Router Matrix Setup
+UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
+    if bindingMode then
+        if input.UserInputType == Enum.UserInputType.Keyboard then
+            toggleKey = input.KeyCode
+            bindingMode = false
+            bindBtn.Text = toggleKey.Name
+            bindBtn.TextColor3 = COLOR_NEON_ORANGE
+            bindStroke.Color = COLOR_NEON_ORANGE
+        end
+    elseif not gameProcessedEvent and input.UserInputType == Enum.UserInputType.Keyboard then
+        if input.KeyCode == toggleKey then
+            menuVisible = not menuVisible
+            mainFrame.Visible = menuVisible
+        end
+    end
+end)
+
+-- Enforce Default Application Tab States
+visualTab.Visible = true
+vBtn.TextColor3 = COLOR_NEON_ORANGE
+vLine.Visible = true
