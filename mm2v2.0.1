@@ -1,3 +1,7 @@
+-- =============================================================================
+-- MM2 MnyOL
+-- =============================================================================
+
 local CoreGui = game:GetService("CoreGui")
 if CoreGui:FindFirstChild("MnyOL_OrangeHub") then
     CoreGui.MnyOL_OrangeHub:Destroy()
@@ -8,12 +12,13 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
 
 local screenGui = Instance.new("ScreenGui", CoreGui)
 screenGui.Name = "MnyOL_OrangeHub"
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
--- Master Premium Style Guide (Screenshot 2026-06-29 200607.png Continuity)
+-- Style Guide
 local COLOR_MAIN_BG    = Color3.fromRGB(5, 5, 5)
 local COLOR_NEON_ORANGE = Color3.fromRGB(255, 95, 0)
 local COLOR_GLOW_ORANGE = Color3.fromRGB(255, 135, 15)
@@ -29,10 +34,21 @@ local bindingMode    = false
 local espActive      = false
 local nameEspActive  = false
 local grabGunActive  = false
+local xrayActive     = false
+
+-- Movement States
+local walkSpeedActive = false
+local targetWalkSpeed = 16
+local flyActive       = false
+local targetFlySpeed  = 50
+local noclipActive    = false
+local infJumpActive   = false
+local bodyVelocity, bodyGyro
 
 local activeHighlights   = {}
 local activeNameTags     = {}
 local playerTrackedHooks = {}
+local originalTransparencies = {}
 
 -- Main Window Assembly Frame
 local mainFrame = Instance.new("Frame", screenGui)
@@ -73,14 +89,14 @@ local title = Instance.new("TextLabel", topHeader)
 title.BackgroundTransparency = 1
 title.Size = UDim2.new(1, -50, 1, 0)
 title.Position = UDim2.new(0, 12, 0, 0)
-title.Text = "MM2 MnyOL — Absolute Premium"
+title.Text = "MM2 MnyOL — v 2.0.1"
 title.TextColor3 = COLOR_TEXT_DARK
 title.Font = Enum.Font.GothamBold
 title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.ZIndex = 4
 
--- Premium Minimize Toggle (The Left Corner Icon Feature)
+-- Premium Minimize Toggle
 local minBtn = Instance.new("TextButton", topHeader)
 minBtn.Size = UDim2.new(0, 40, 0, 40)
 minBtn.Position = UDim2.new(1, -40, 0, 0)
@@ -181,12 +197,12 @@ local function createMenuTab(name, order)
     tabs[name] = page
 
     local btn = Instance.new("TextButton", tabBar)
-    btn.Size = UDim2.new(0, 76, 1, 0)
+    btn.Size = UDim2.new(0, 63, 1, 0)
     btn.BackgroundTransparency = 1
     btn.Text = name
     btn.TextColor3 = Color3.fromRGB(115, 115, 115)
     btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 12
+    btn.TextSize = 11
     btn.LayoutOrder = order
     btn.ZIndex = 4
 
@@ -221,10 +237,11 @@ local function createMenuTab(name, order)
     return page, btn, underline
 end
 
-local visualTab, vBtn, vLine = createMenuTab("Visuals", 1)
-local infoTab = createMenuTab("Game Info", 2)
-local serverTab, sBtn, sLine = createMenuTab("Server", 3)
-local settingsTab = createMenuTab("Settings", 4)
+local visualTab, vBtn, vLine     = createMenuTab("Visuals", 1)
+local movementTab, mBtn, mLine   = createMenuTab("Movement", 2)
+local infoTab                    = createMenuTab("Game Info", 3)
+local serverTab, sBtn, sLine     = createMenuTab("Server", 4)
+local settingsTab                = createMenuTab("Settings", 5)
 
 -- Structural Element Row Builder Engine
 local function createInterfaceRow(parentFrame, labelText, yOffset, functionalButton)
@@ -281,10 +298,178 @@ local function createInterfaceRow(parentFrame, labelText, yOffset, functionalBut
     return label
 end
 
+-- Premium Unified Toggle + Slider Hybrid Row
+local function createToggleSliderRow(parentFrame, labelText, yOffset, min, max, default, onValueChanged)
+    local row = Instance.new("Frame", parentFrame)
+    row.Size = UDim2.new(1, 0, 0, 45)
+    row.Position = UDim2.new(0, 0, 0, yOffset)
+    row.BackgroundTransparency = 1
+    row.ZIndex = 4
+
+    local label = Instance.new("TextLabel", row)
+    label.Size = UDim2.new(1, -220, 0, 32)
+    label.BackgroundTransparency = 1
+    label.Text = labelText .. " (" .. tostring(default) .. ")"
+    label.TextColor3 = COLOR_TEXT_LIGHT
+    label.Font = Enum.Font.GothamMedium
+    label.TextSize = 12
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.ZIndex = 5
+
+    local lineSeparator = Instance.new("Frame", row)
+    lineSeparator.Size = UDim2.new(1, 0, 0, 1)
+    lineSeparator.Position = UDim2.new(0, 0, 0, 35)
+    lineSeparator.BackgroundColor3 = COLOR_DIM_ORANGE
+    lineSeparator.BorderSizePixel = 0
+    lineSeparator.ZIndex = 5
+
+    local sliderTrack = Instance.new("TextButton", row)
+    sliderTrack.Size = UDim2.new(0, 120, 0, 6)
+    sliderTrack.Position = UDim2.new(1, -210, 0, 13)
+    sliderTrack.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    sliderTrack.Text = ""
+    sliderTrack.AutoButtonColor = false
+    sliderTrack.ZIndex = 5
+    Instance.new("UICorner", sliderTrack).CornerRadius = UDim.new(1, 0)
+
+    local trackStroke = Instance.new("UIStroke", sliderTrack)
+    trackStroke.Color = COLOR_DIM_ORANGE
+    trackStroke.Thickness = 1
+
+    local sliderFill = Instance.new("Frame", sliderTrack)
+    sliderFill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
+    sliderFill.BackgroundColor3 = COLOR_NEON_ORANGE
+    sliderFill.BorderSizePixel = 0
+    sliderFill.ZIndex = 5
+    Instance.new("UICorner", sliderFill).CornerRadius = UDim.new(1, 0)
+
+    local knob = Instance.new("Frame", sliderTrack)
+    knob.Size = UDim2.new(0, 12, 0, 12)
+    knob.Position = UDim2.new((default - min) / (max - min), -6, 0.5, -6)
+    knob.BackgroundColor3 = COLOR_TEXT_LIGHT
+    knob.ZIndex = 6
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+    local knobStroke = Instance.new("UIStroke", knob)
+    knobStroke.Color = COLOR_NEON_ORANGE
+
+    local actionBtn = Instance.new("TextButton", row)
+    actionBtn.Size = UDim2.new(0, 75, 0, 24)
+    actionBtn.Position = UDim2.new(1, -75, 0, 4)
+    actionBtn.BackgroundColor3 = Color3.fromRGB(12, 8, 8)
+    actionBtn.Text = "OFF"
+    actionBtn.TextColor3 = Color3.fromRGB(240, 50, 50)
+    actionBtn.Font = Enum.Font.GothamBold
+    actionBtn.TextSize = 11
+    actionBtn.ZIndex = 5
+
+    local btnCorner = Instance.new("UICorner", actionBtn)
+    btnCorner.CornerRadius = UDim.new(0, 4)
+
+    local stroke = Instance.new("UIStroke", actionBtn)
+    stroke.Color = Color3.fromRGB(240, 50, 50)
+    stroke.Thickness = 1.2
+
+    actionBtn.MouseEnter:Connect(function()
+        TweenService:Create(actionBtn, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(0, 78, 0, 26), Position = UDim2.new(1, -76, 0, 3)}):Play()
+    end)
+    actionBtn.MouseLeave:Connect(function()
+        TweenService:Create(actionBtn, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(0, 75, 0, 24), Position = UDim2.new(1, -75, 0, 4)}):Play()
+    end)
+
+    local sliding = false
+    local function updateSlider(input)
+        local relativeX = math.clamp((input.Position.X - sliderTrack.AbsolutePosition.X) / sliderTrack.AbsoluteSize.X, 0, 1)
+        sliderFill.Size = UDim2.new(relativeX, 0, 1, 0)
+        knob.Position = UDim2.new(relativeX, -6, 0.5, -6)
+        
+        local value = math.floor(min + (relativeX * (max - min)))
+        label.Text = labelText .. " (" .. tostring(value) .. ")"
+        onValueChanged(value)
+    end
+
+    sliderTrack.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            sliding = true
+            updateSlider(input)
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            updateSlider(input)
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            sliding = false
+        end
+    end)
+
+    return actionBtn, stroke
+end
+
+local function updateButtonVisual(btn, stroke, state)
+    local color = state and Color3.fromRGB(40, 230, 110) or Color3.fromRGB(240, 50, 50)
+    btn.Text = state and "ON" or "OFF"
+    TweenService:Create(btn, TweenInfo.new(0.15), {TextColor3 = color}):Play()
+    TweenService:Create(stroke, TweenInfo.new(0.15), {Color = color}):Play()
+end
+
 -- --- UI ROW DEPLOYMENT MATRIX ---
 local espBtn, espStroke = createInterfaceRow(visualTab, "Chamber Highlight ESP", 0, true)
 local nameEspBtn, nameEspStroke = createInterfaceRow(visualTab, "Overhead Identity ESP", 45, true)
 
+-- MOVEMENT CONFIGURATION ROW SYSTEM
+local speedBtn, speedStroke = createToggleSliderRow(movementTab, "Walk Speed", 0, 16, 250, 16, function(val)
+    targetWalkSpeed = val
+end)
+
+local flyBtn, flyStroke = createToggleSliderRow(movementTab, "Flight Mode", 45, 10, 300, 50, function(val)
+    targetFlySpeed = val
+end)
+
+local noclipBtn, noclipStroke = createInterfaceRow(movementTab, "Noclip [Perm-Bind: B]", 90, true)
+local jumpBtn, jumpStroke = createInterfaceRow(movementTab, "Infinite Jump", 135, true)
+
+local function endFlight()
+    if bodyVelocity then bodyVelocity:Destroy() end
+    if bodyGyro then bodyGyro:Destroy() end
+    local character = LocalPlayer.Character
+    if character and character:FindFirstChildOfClass("Humanoid") then
+        character:FindFirstChildOfClass("Humanoid").PlatformStand = false
+    end
+end
+
+speedBtn.MouseButton1Click:Connect(function()
+    walkSpeedActive = not walkSpeedActive
+    updateButtonVisual(speedBtn, speedStroke, walkSpeedActive)
+end)
+
+flyBtn.MouseButton1Click:Connect(function()
+    flyActive = not flyActive
+    updateButtonVisual(flyBtn, flyStroke, flyActive)
+    if not flyActive then endFlight() end
+end)
+
+local function toggleNoclip()
+    noclipActive = not noclipActive
+    updateButtonVisual(noclipBtn, noclipStroke, noclipActive)
+end
+noclipBtn.MouseButton1Click:Connect(toggleNoclip)
+
+jumpBtn.MouseButton1Click:Connect(function()
+    infJumpActive = not infJumpActive
+    updateButtonVisual(jumpBtn, jumpStroke, infJumpActive)
+end)
+
+UserInputService.JumpRequest:Connect(function()
+    if infJumpActive and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+        LocalPlayer.Character:FindFirstChildOfClass("Humanoid"):ChangeState(Enum.HumanoidStateType.Jumping)
+    end
+end)
+
+-- AUTOMATION & SERVER TRACKING HOOKS
 local murderTextLabel = createInterfaceRow(infoTab, "Murder: Scanning...", 0, false)
 local sheriffTextLabel = createInterfaceRow(infoTab, "Sheriff: Scanning...", 45, false)
 
@@ -292,7 +477,9 @@ local runningServerBuild = tostring(game.PlaceVersion)
 if runningServerBuild == "0" then runningServerBuild = "1.0.0 (Dev Environment)" end
 local buildLabel = createInterfaceRow(infoTab, "Server Version: v" .. runningServerBuild, 90, false)
 
+-- SERVER TAB ROW ENTRIES
 local grabBtn, grabStroke = createInterfaceRow(serverTab, "Grab Gun On Sheriff Death", 0, true)
+local xrayBtn, xrayStroke = createInterfaceRow(serverTab, "Map X-ray Vision", 45, true)
 
 local pipelineStatusLabel = createInterfaceRow(settingsTab, "System Framework: Ultra-Isolated", 0, false)
 local bindBtn, bindStroke = createInterfaceRow(settingsTab, "Toggle Keybind:", 45, true)
@@ -320,14 +507,12 @@ local function checkPlayerMM2Role(player)
     return evaluateContainer(character) or evaluateContainer(backpack) or "Innocent"
 end
 
--- --- HIGH-PRECISION DEEP HIERARCHY WEAPON PICKUP ENGINE ---
+-- HIGH-PRECISION WEAPON SNATCHING LOGIC
 local function inspectAndGrabWeapon(object)
     if not grabGunActive then return end
     if not LocalPlayer.Character or not LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then return end
 
     local targetPart = nil
-    
-    -- Robust recognition matching criteria across variable framework implementations
     if object.Name == "GunDrop" then
         targetPart = object:FindFirstChild("Handle") or object:FindFirstChildOfClass("Part") or object
     elseif object:IsA("Tool") and (object.Name == "Gun" or object.Name == "Revolver") and object.Parent == workspace then
@@ -338,14 +523,11 @@ local function inspectAndGrabWeapon(object)
 
     if targetPart and targetPart:IsA("BasePart") then
         local hrp = LocalPlayer.Character.HumanoidRootPart
-        
         if firetouchinterest then
-            -- Native Exploit Spoofing Matrix
             firetouchinterest(hrp, targetPart, 0)
             task.wait(0.02)
             firetouchinterest(hrp, targetPart, 1)
         else
-            -- Stable physical location holding callback translation loop
             local dynamicBackup = hrp.CFrame
             for i = 1, 5 do
                 if not targetPart or not targetPart.Parent then break end
@@ -357,10 +539,46 @@ local function inspectAndGrabWeapon(object)
     end
 end
 
--- Monitor deep game trees to avoid folder nest omissions
 workspace.DescendantAdded:Connect(function(descendant)
-    task.wait(0.01) -- Brief initialization frame offset protection
+    task.wait(0.01)
     inspectAndGrabWeapon(descendant)
+end)
+
+-- HIGH-PERFORMANCE ENVIRONMENT X-RAY MODULE
+local function executeXrayScan(state)
+    xrayActive = state
+    if xrayActive then
+        for _, part in ipairs(workspace:GetDescendants()) do
+            if part:IsA("BasePart") and not part:IsDescendantOf(CoreGui) and part.Name ~= "Terrain" then
+                local belongsToPlayer = false
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if p.Character and part:IsDescendantOf(p.Character) then
+                        belongsToPlayer = true
+                        break
+                    end
+                end
+                if not belongsToPlayer then
+                    if not originalTransparencies[part] then
+                        originalTransparencies[part] = part.Transparency
+                    end
+                    part.Transparency = 0.8
+                end
+            end
+        end
+    else
+        for part, originalValue in pairs(originalTransparencies) do
+            if part and part.Parent then
+                part.Transparency = originalValue
+            end
+        end
+        table.clear(originalTransparencies)
+    end
+end
+
+xrayBtn.MouseButton1Click:Connect(function()
+    xrayActive = not xrayActive
+    updateButtonVisual(xrayBtn, xrayStroke, xrayActive)
+    executeXrayScan(xrayActive)
 end)
 
 -- Premium ESP Vector Graphics Deployment Engine
@@ -479,28 +697,19 @@ end
 -- UI Component Functional Connection Points
 espBtn.MouseButton1Click:Connect(function()
     espActive = not espActive
-    espBtn.Text = espActive and "ON" or "OFF"
-    local stateColor = espActive and Color3.fromRGB(40, 230, 110) or Color3.fromRGB(240, 50, 50)
-    TweenService:Create(espBtn, TweenInfo.new(0.2), {TextColor3 = stateColor}):Play()
-    TweenService:Create(espStroke, TweenInfo.new(0.2), {Color = stateColor}):Play()
+    updateButtonVisual(espBtn, espStroke, espActive)
     runCentralSynchronization()
 end)
 
 nameEspBtn.MouseButton1Click:Connect(function()
     nameEspActive = not nameEspActive
-    nameEspBtn.Text = nameEspActive and "ON" or "OFF"
-    local stateColor = nameEspActive and Color3.fromRGB(40, 230, 110) or Color3.fromRGB(240, 50, 50)
-    TweenService:Create(nameEspBtn, TweenInfo.new(0.2), {TextColor3 = stateColor}):Play()
-    TweenService:Create(nameEspStroke, TweenInfo.new(0.2), {Color = stateColor}):Play()
+    updateButtonVisual(nameEspBtn, nameEspStroke, nameEspActive)
     runCentralSynchronization()
 end)
 
 grabBtn.MouseButton1Click:Connect(function()
     grabGunActive = not grabGunActive
-    grabBtn.Text = grabGunActive and "ON" or "OFF"
-    local stateColor = grabGunActive and Color3.fromRGB(40, 230, 110) or Color3.fromRGB(240, 50, 50)
-    TweenService:Create(grabBtn, TweenInfo.new(0.2), {TextColor3 = stateColor}):Play()
-    TweenService:Create(grabStroke, TweenInfo.new(0.2), {Color = stateColor}):Play()
+    updateButtonVisual(grabBtn, grabStroke, grabGunActive)
     if grabGunActive then
         for _, object in ipairs(workspace:GetDescendants()) do inspectAndGrabWeapon(object) end
     end
@@ -530,12 +739,77 @@ UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
             bindBtn.TextColor3 = COLOR_NEON_ORANGE
             bindStroke.Color = COLOR_NEON_ORANGE
         end
-    elseif not gameProcessedEvent and input.UserInputType == Enum.UserInputType.Keyboard then
-        if input.KeyCode == toggleKey then
-            menuVisible = not menuVisible
-            mainFrame.Visible = menuVisible
+    else
+        if input.UserInputType == Enum.UserInputType.Keyboard then
+            if input.KeyCode == Enum.KeyCode.B and not gameProcessedEvent then
+                toggleNoclip()
+            elseif input.KeyCode == toggleKey then
+                menuVisible = not menuVisible
+                mainFrame.Visible = menuVisible
+            end
         end
     end
+end)
+
+-- RUNTIME MOVEMENT ENGINE STEPPERS
+RunService.Stepped:Connect(function()
+    local character = LocalPlayer.Character
+    if not character then return end
+    
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    
+    if humanoid and not flyActive then
+        if walkSpeedActive then
+            humanoid.WalkSpeed = targetWalkSpeed
+        else
+            humanoid.WalkSpeed = 16
+        end
+    end
+    
+    if noclipActive then
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+
+    if flyActive and rootPart and humanoid then
+        humanoid.PlatformStand = true
+        if not rootPart:FindFirstChild("HubFlyVelocity") then
+            bodyVelocity = Instance.new("BodyVelocity")
+            bodyVelocity.Name = "HubFlyVelocity"
+            bodyVelocity.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+            bodyVelocity.Velocity = Vector3.new(0, 0, 0)
+            bodyVelocity.Parent = rootPart
+            
+            bodyGyro = Instance.new("BodyGyro")
+            bodyGyro.Name = "HubFlyGyro"
+            bodyGyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+            bodyGyro.CFrame = rootPart.CFrame
+            bodyGyro.Parent = rootPart
+        end
+
+        local moveDirection = Vector3.new(0, 0, 0)
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDirection = moveDirection + Camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDirection = moveDirection - Camera.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDirection = moveDirection - Camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDirection = moveDirection + Camera.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDirection = moveDirection + Vector3.new(0, 1, 0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDirection = moveDirection - Vector3.new(0, 1, 0) end
+
+        bodyVelocity.Velocity = moveDirection.Unit * targetFlySpeed
+        if moveDirection == Vector3.new(0,0,0) then bodyVelocity.Velocity = Vector3.new(0,0,0) end
+        bodyGyro.CFrame = Camera.CFrame
+    end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function()
+    flyActive = false
+    noclipActive = false
+    walkSpeedActive = false
+    if xrayActive then executeXrayScan(false) xrayActive = false updateButtonVisual(xrayBtn, xrayStroke, false) end
 end)
 
 -- Enforce Default Application Tab States
