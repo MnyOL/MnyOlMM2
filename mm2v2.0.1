@@ -417,19 +417,19 @@ local function updateButtonVisual(btn, stroke, state)
 end
 
 -- --- UI ROW DEPLOYMENT MATRIX ---
-local espBtn, espStroke = createInterfaceRow(visualTab, "Chamber Highlight ESP", 0, true)
-local nameEspBtn, nameEspStroke = createInterfaceRow(visualTab, "Overhead Identity ESP", 45, true)
+local espBtn, espStroke = createInterfaceRow(visualTab, "ESP", 0, true)
+local nameEspBtn, nameEspStroke = createInterfaceRow(visualTab, "Name ESP", 45, true)
 
 -- MOVEMENT CONFIGURATION ROW SYSTEM
 local speedBtn, speedStroke = createToggleSliderRow(movementTab, "Walk Speed", 0, 16, 250, 16, function(val)
     targetWalkSpeed = val
 end)
 
-local flyBtn, flyStroke = createToggleSliderRow(movementTab, "Flight Mode", 45, 10, 300, 50, function(val)
+local flyBtn, flyStroke = createToggleSliderRow(movementTab, "Fly", 45, 10, 300, 50, function(val)
     targetFlySpeed = val
 end)
 
-local noclipBtn, noclipStroke = createInterfaceRow(movementTab, "Noclip [Perm-Bind: B]", 90, true)
+local noclipBtn, noclipStroke = createInterfaceRow(movementTab, "Noclip [Bind: B]", 90, true)
 local jumpBtn, jumpStroke = createInterfaceRow(movementTab, "Infinite Jump", 135, true)
 
 local function endFlight()
@@ -474,14 +474,14 @@ local murderTextLabel = createInterfaceRow(infoTab, "Murder: Scanning...", 0, fa
 local sheriffTextLabel = createInterfaceRow(infoTab, "Sheriff: Scanning...", 45, false)
 
 local runningServerBuild = tostring(game.PlaceVersion)
-if runningServerBuild == "0" then runningServerBuild = "1.0.0 (Dev Environment)" end
+if runningServerBuild == "0" then runningServerBuild = "2.0.1" end
 local buildLabel = createInterfaceRow(infoTab, "Server Version: v" .. runningServerBuild, 90, false)
 
 -- SERVER TAB ROW ENTRIES
 local grabBtn, grabStroke = createInterfaceRow(serverTab, "Grab Gun On Sheriff Death", 0, true)
-local xrayBtn, xrayStroke = createInterfaceRow(serverTab, "Map X-ray Vision", 45, true)
+local xrayBtn, xrayStroke = createInterfaceRow(serverTab, "X-ray", 45, true)
 
-local pipelineStatusLabel = createInterfaceRow(settingsTab, "System Framework: Ultra-Isolated", 0, false)
+local pipelineStatusLabel = createInterfaceRow(settingsTab, "Version 2.0.1", 0, false)
 local bindBtn, bindStroke = createInterfaceRow(settingsTab, "Toggle Keybind:", 45, true)
 bindBtn.Text = toggleKey.Name
 bindBtn.TextColor3 = COLOR_NEON_ORANGE
